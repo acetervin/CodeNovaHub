@@ -7,7 +7,12 @@
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
-  }
+  },
+  // Only the hub's own address: logins, cookies and Supabase's redirect list all expect this one host.
+  "routes": [{ "pattern": "hub.codenovaone.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true }
   // Data, logins and files live in Supabase. NEXT_PUBLIC_* values are baked in at build time,
   // so set them as build variables in Workers Builds too. SUPABASE_SECRET_KEY is a runtime secret:
   // npx wrangler secret put SUPABASE_SECRET_KEY

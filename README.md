@@ -32,9 +32,14 @@ npm run test:db    # checks the access rules on a throwaway Postgres
 
 ## Deploy
 
-Like the other demos: Workers Builds deploys on push to `main`. Set `NEXT_PUBLIC_SUPABASE_URL`,
-`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` and `NEXT_PUBLIC_SITE_URL` as **build** variables (Next bakes them in), and
-`npx wrangler secret put SUPABASE_SECRET_KEY` for the runtime secret.
+`npm run deploy` builds with OpenNext, strips server secrets out of the build (`scripts/strip-secrets.mjs`: OpenNext
+would otherwise copy `.env`, secret key included, into the Worker's code) and deploys the `project-hub` Worker to
+`hub.codenovaone.com`. `.env.production` sets the live `NEXT_PUBLIC_SITE_URL`; the Supabase URL and publishable key
+come from `.env`. The secret key is a Worker secret, set once: `npx wrangler secret put SUPABASE_SECRET_KEY`.
+
+Not connected to Workers Builds yet. If it is later: build command
+`npx opennextjs-cloudflare build && node scripts/strip-secrets.mjs`, deploy command `npx wrangler deploy`, and
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as **build** variables (Next bakes them in).
 
 ## Screens
 

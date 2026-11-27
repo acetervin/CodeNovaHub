@@ -43,6 +43,7 @@ next-env.d.ts
 # local files
 /data
 !.env.example
+!.env.production
 
 # cloudflare
 .open-next
