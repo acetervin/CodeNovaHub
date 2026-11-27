@@ -1,6 +1,5 @@
 "use client";
 import { useEffect } from "react";
-import { MAX_MB } from "@/lib/uploads";
 import { StatusPage } from "@/components/StatusPage";
 
 // Anything unexpected lands here instead of a broken page. Problems with what someone typed or picked are shown
@@ -9,9 +8,9 @@ import { StatusPage } from "@/components/StatusPage";
 export default function Error({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
   useEffect(() => console.error(error), [error]);
   return (
-    <StatusPage code="Error" message="That didn't work, so your last change may not have saved.">
+    <StatusPage code="Error" message="Something went wrong on our side, so that didn't go through.">
       <p>
-        Uploading a file? Keep it under {MAX_MB} MB. If this keeps happening, message CodeNova on WhatsApp
+        Try again in a minute. If it keeps happening, message CodeNova on WhatsApp
         {error.digest ? <> with the reference <span className="font-mono text-ink">{error.digest}</span></> : null}.
       </p>
       <div className="flex items-center gap-5">
