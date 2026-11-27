@@ -21,9 +21,10 @@ phone is listed under in `contacts`.
 5. **Auth > URL Configuration:** Site URL `https://hub.codenovaone.com` (the emails' "Open the hub" button uses it).
 
 Add a client's people in `contacts` before they can log in. Unknown emails get the same "we've emailed a code"
-reply but no email, so nobody can find out who your clients are. Each code allows 5 guesses within the hour
-(`login_codes` migration), because Supabase's own limits count per IP address and every guess reaches it from the
-hub's Worker. `npm run client-link -- <email>` still prints a one-time link to see the hub as a client.
+reply but no email, so nobody can find out who your clients are. Each code allows 5 guesses within the hour, and
+each email gets at most 10 guesses an hour and 20 a day however many codes it asks for (`login_codes` and
+`login_guess_caps` migrations), because Supabase's own limits count per IP address and every guess reaches it from
+the hub's Worker. `npm run client-link -- <email>` still prints a one-time link to see the hub as a client.
 
 ## Run
 

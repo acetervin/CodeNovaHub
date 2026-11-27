@@ -193,16 +193,30 @@ for (const fn of ["private.is_admin()", "private.my_client_ids()", `private.can_
   await db.exec("reset role;");
 }
 
-// Login codes: 5 guesses per code the hub sent, within the hour; only the server can count.
+// Login codes: 5 guesses per code, and per email 10 an hour and 20 a day however many codes it asks for.
 const guess = async (e) => (await db.query(`select public.login_code_guess('${e}') as ok`)).rows[0].ok;
+const sendCode = (e) => db.query(`select public.login_code_sent('${e}')`);
+const guesses = async (n, why) => { for (let i = 1; i <= n; i++) assert.equal(await guess("owner@tetezi.test"), true, `${why}: guess ${i}`); };
+const ago = (what) => db.exec(`update private.login_guesses set at = at - interval '${what}'`);
 assert.equal(await guess("owner@tetezi.test"), false, "no code sent through the hub, so no guesses");
-await db.query("select public.login_code_sent('Owner@Tetezi.test ')");
-for (let i = 1; i <= 5; i++) assert.equal(await guess("owner@tetezi.test"), true, `guess ${i} allowed`);
-assert.equal(await guess("OWNER@tetezi.test"), false, "a 6th guess is refused");
-await db.query("select public.login_code_sent('owner@tetezi.test')");
-assert.equal(await guess("owner@tetezi.test"), true, "a new code starts a fresh count");
+await sendCode("Owner@Tetezi.test ");
+await guesses(5, "first code");
+assert.equal(await guess("OWNER@tetezi.test"), false, "a 6th guess on one code is refused");
+await sendCode("owner@tetezi.test");
+await guesses(5, "second code");
+await sendCode("owner@tetezi.test");
+assert.equal(await guess("owner@tetezi.test"), false, "an 11th guess within the hour is refused, even with a new code");
+await ago("2 hours");
+for (let round = 1; round <= 2; round++) { await sendCode("owner@tetezi.test"); await guesses(5, `later code ${round}`); }
+await ago("2 hours");
+await sendCode("owner@tetezi.test");
+assert.equal(await guess("owner@tetezi.test"), false, "a 21st guess within the day is refused, even in a fresh hour");
+await ago("1 day");
+await sendCode("owner@tetezi.test");
+assert.equal(await guess("owner@tetezi.test"), true, "the caps lift after a day");
 await db.exec("update private.login_codes set sent_at = now() - interval '61 minutes'");
 assert.equal(await guess("owner@tetezi.test"), false, "an hour-old code gets no more guesses");
+assert.equal((await db.query("select count(*)::int as n from private.login_guesses where at < now() - interval '1 day'")).rows[0].n, 0, "day-old guesses are cleared");
 await rejects(T, "select public.login_code_sent('owner@tetezi.test')");
 await rejects(T, "select public.login_code_guess('owner@tetezi.test')");
 for (const fn of ["public.login_code_sent('x@y.z')", "public.login_code_guess('x@y.z')"]) {
@@ -212,6 +226,7 @@ for (const fn of ["public.login_code_sent('x@y.z')", "public.login_code_guess('x
 }
 await db.exec("set role authenticated;");
 await assert.rejects(() => db.query("select * from private.login_codes"), "a signed-in user could read login codes");
+await assert.rejects(() => db.query("select * from private.login_guesses"), "a signed-in user could read login guesses");
 await db.exec("reset role;");
 
 console.log("all RLS checks passed");

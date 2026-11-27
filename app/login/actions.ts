@@ -62,7 +62,7 @@ export async function verifyCode(form: FormData) {
 
   let outcome: "in" | "code" | "failed" = "failed";
   try {
-    // At most 5 guesses per code (see the login_codes migration); after that we don't even ask Supabase.
+    // At most 5 guesses per code, 10 an hour and 20 a day per email (login_guess_caps migration); past that we don't even ask Supabase.
     const { data: allowed, error } = await supabaseAdmin().rpc("login_code_guess", { e: email });
     if (error) throw new Error(`count: ${error.message}`);
     if (!allowed) outcome = "code";
