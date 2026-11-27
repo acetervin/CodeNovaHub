@@ -42,10 +42,12 @@ Like the other demos: Workers Builds deploys on push to `main`. Set `NEXT_PUBLIC
 |---|---|---|
 | `/` | Studio dashboard: every project as a stage-coloured card, search, stage filters, latest updates | Sent straight to their project (or picks one, if they have several) |
 | `/due` | Schedule: every open task and unpaid payment across projects, late first | – |
-| `/p/[id]` | Overview: completion, stage, value, paid, coming up, latest updates | Same, greeted by name |
-| `/p/[id]/tasks` | Timeline, add, finish, reopen, remove | Timeline, read only |
-| `/p/[id]/files` | Agreements and invoices (upload, delete), client files | Agreements, and their own uploads (25 MB, no programs) |
-| `/p/[id]/payments` | Schedule, mark paid with M-Pesa ref, add, delete | Schedule and what's paid |
+| `/pay` | Pay details: how clients pay in KES, USD and EUR (lines with copy buttons, an optional payment link) | – |
+| `/p/[id]` | Overview: completion, stage, value, paid, what the client is waiting on, payments to confirm, unanswered message | "Your turn" first: approve or ask for changes, send files, say it's done, pay; then stage, next step, updates |
+| `/p/[id]/tasks` | Timeline, add (with what's needed from the client), finish, reopen, send back for review, remove | Timeline, with the same buttons on their tasks |
+| `/p/[id]/messages` | One thread per project with the client | The same thread |
+| `/p/[id]/files` | Agreements and invoices (upload, delete), client files, which task a file was sent for | Agreements, and their own uploads (25 MB, no programs) |
+| `/p/[id]/payments` | Schedule, mark paid (prefilled with the client's reference), not received, add, delete | Schedule, Pay (how to pay, then "I've paid" with the reference) |
 | `/p/[id]/payments/history` | Payment history | Payment history |
 | `/p/[id]/settings` | Stage, details, private note, client logins | – |
 
@@ -57,7 +59,12 @@ Forms open in native popovers (a bottom sheet on phones), so they work before Ja
   payments, documents and uploads, with who did it. Nobody can add, edit or delete history through the API, not
   even Kevin; only the SQL editor can. Private notes and logins are never logged.
 - **Access**: row-level security decides every read and write. A client sees only their own client's projects
-  and their own contact row. Clients can upload files but not delete them.
+  and their own contact row. Clients can upload files but not delete them. Their other actions (answer a task,
+  say they've paid) go through two database functions, `answer_task` and `say_paid`, that check the project is
+  theirs and change only those fields. Messages are stamped with the sender by the database and can't be edited
+  or deleted.
+- **Money**: each project has a currency (KES, USD or EUR); amounts are whole units of it. A client saying they
+  paid never marks a payment paid; Kevin does that once the money is in.
 - **Files**: a private bucket. `/f/...` hands out a signed link that works for one minute.
 - **Headers** (`next.config.ts`): no framing by other sites, HTTPS only, no referrer leaks, camera, mic,
   location and payments turned off.
@@ -66,5 +73,5 @@ Tests: `npm test` (progress maths, form parsing) and `npm run test:db` (access r
 
 ## Not built yet
 
-WhatsApp login code. Email to the client when something changes (needs the SMTP sender decided first).
-Client sign-off on a task. Messages between Kevin and a client.
+WhatsApp login code. Email or WhatsApp alerts when something changes, for Kevin and for the client (needs the SMTP
+sender decided first); until then Kevin sees "Needs you" on the dashboard and a dot on Messages.
