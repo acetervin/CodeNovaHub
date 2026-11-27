@@ -1,0 +1,12 @@
+// A tiny Worker on a timer that keeps the free Supabase project from pausing. Separate from the hub's own Worker.
+// Deploy from this folder: npx wrangler deploy. Its two secrets: npx wrangler secret put SUPABASE_URL (and SUPABASE_PUBLISHABLE_KEY).
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "codenova-hub-keepalive",
+  "main": "index.js",
+  "compatibility_date": "2026-10-05",
+  "workers_dev": false, // no public address: it only runs on its timer
+  "preview_urls": false,
+  "triggers": { "crons": ["17 5,17 * * *"] }, // 08:17 and 20:17 Nairobi time
+  "observability": { "enabled": true }
+}
