@@ -1,29 +1,34 @@
 import Link from "next/link";
 import { getProject, rows, session } from "@/lib/supabase";
 import { nairobiToday } from "@/lib/form";
-import { STAGES, shillings, shortDate, stageLabel } from "@/lib/stages";
+import { STAGES, price, shortDate, stageLabel } from "@/lib/stages";
 import { completion, daysBetween, money, taskState, weeklyCompletion } from "@/lib/progress";
 import { type Contact, nudgeContact, nudgeHref, nudgeMessage } from "@/lib/nudge";
 import { Avatar, Bars, Card, DayLog, Empty, LogRow, Pill, RoundLink, SectionHead, ago } from "@/components/ui";
 import { Icon, Mark } from "@/components/icons";
+import { ClientHome } from "./ClientHome";
 
 export const dynamic = "force-dynamic";
 
 export default async function Overview({ params }: PageProps<"/p/[id]">) {
   const { id } = await params;
-  const [{ db, isAdmin, name, login }, p] = await Promise.all([session(), getProject(id)]);
-  const [tasksQ, paysQ, logQ, contactsQ] = await Promise.all([
-    db.from("milestones").select("id, title, due_on, done_on, waiting_on").eq("project_id", id).order("due_on", { nullsFirst: false }),
-    db.from("payments").select("id, label, amount_kes, due_on, paid_on").eq("project_id", id).order("due_on", { nullsFirst: false }),
+  const [{ db, isAdmin }, p] = await Promise.all([session(), getProject(id)]);
+  if (!isAdmin) return <ClientHome id={id} />;
+  const [tasksQ, paysQ, logQ, contactsQ, msgQ] = await Promise.all([
+    db.from("milestones").select("id, title, due_on, done_on, waiting_on, reply").eq("project_id", id).order("due_on", { nullsFirst: false }),
+    db.from("payments").select("id, label, amount, due_on, paid_on, claimed_at, claim_ref").eq("project_id", id).order("due_on", { nullsFirst: false }),
     db.from("activity").select("id, at, actor, summary, kind").eq("project_id", id).order("at", { ascending: false }).order("id", { ascending: false }).limit(300), // shortcut: All updates shows the latest 300; page it once a project outgrows that
-    isAdmin ? db.from("contacts").select("name, phone, email").eq("client_id", p.client.id).order("name") : { data: [], error: null },
+    db.from("contacts").select("name, phone, email").eq("client_id", p.client.id).order("name"),
+    db.from("messages").select("at, author, from_client, body").eq("project_id", id).order("id", { ascending: false }).limit(1),
   ]);
   const tasks = rows(tasksQ), pays = rows(paysQ), log = rows(logQ), contacts = rows(contactsQ);
+  // What the client did that needs Kevin: money they say they sent, and a message he hasn't answered.
+  const claims = pays.filter((x) => !x.paid_on && x.claimed_at);
+  const unanswered = rows(msgQ).find((m) => m.from_client);
 
   const today = nairobiToday();
   const pct = completion(tasks);
   const late = tasks.filter((t) => taskState(t, today) === "late").length;
-  const open = tasks.filter((t) => !t.done_on).slice(0, 3);
 
   // Kevin's view splits the work by whose turn it is: his next task up top, the client's open items in their own
   // list with a Nudge button. Tasks are sorted by due date, so late ones come first.
@@ -40,23 +45,23 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
       return { key: `t${t.id}`, icon: "user" as const, title: t.title, due: t.due_on, late: isLate, href: nudge(`"${t.title}"`, t.due_on, isLate, "tasks") };
     }),
     // Payments count once they're due within a week, or late.
-    ...pays.filter((x) => !x.paid_on && x.due_on && daysBetween(today, x.due_on) <= 7).map((x) => {
+    ...pays.filter((x) => !x.paid_on && !x.claimed_at && x.due_on && daysBetween(today, x.due_on) <= 7).map((x) => {
       const isLate = x.due_on! < today;
-      return { key: `p${x.id}`, icon: "wallet" as const, title: `${x.label}, ${shillings(x.amount_kes)}`, due: x.due_on, late: isLate,
-        href: nudge(`the payment "${x.label}" (${shillings(x.amount_kes)})`, x.due_on, isLate, "payments") };
+      return { key: `p${x.id}`, icon: "wallet" as const, title: `${x.label}, ${price(x.amount, p.currency)}`, due: x.due_on, late: isLate,
+        href: nudge(`the payment "${x.label}" (${price(x.amount, p.currency)})`, x.due_on, isLate, "payments") };
     }),
   ].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
   const m = money(pays, today);
-  const value = p.value_kes ?? (m.total || null);
+  const value = p.value ?? (m.total || null);
   const stage = STAGES.findIndex(([s]) => s === p.status);
 
   // Payments as bars: height is the amount, colour is whether it's paid, due or late.
-  const maxPay = Math.max(...pays.map((x) => x.amount_kes), 1);
-  const payBars = pays.map((x) => Math.round((x.amount_kes / maxPay) * 100));
+  const maxPay = Math.max(...pays.map((x) => x.amount), 1);
+  const payBars = pays.map((x) => Math.round((x.amount / maxPay) * 100));
   const payTones = pays.map((x) => (x.paid_on ? "nova" : x.due_on && x.due_on < today ? "late" : "muted") as "nova" | "late" | "muted");
   // Money in over time: each paid instalment adds a step.
   const paidSteps = pays.filter((x) => x.paid_on).sort((a, b) => a.paid_on!.localeCompare(b.paid_on!))
-    .reduce<number[]>((acc, x) => [...acc, (acc.at(-1) ?? 0) + x.amount_kes], []);
+    .reduce<number[]>((acc, x) => [...acc, (acc.at(-1) ?? 0) + x.amount], []);
   const paidPct = value ? Math.round((m.paid / value) * 100) : null;
   const base = `/p/${id}`;
   const waitingRow = (w: (typeof waiting)[number]) => (
@@ -83,23 +88,19 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between lg:hidden">
         <span className="grid size-12 place-items-center rounded-full bg-nova text-white"><Mark /></span>
-        <Avatar name={isAdmin ? "Kevin" : name ?? login} className="size-12 text-base" />
+        <Avatar name="Kevin" className="size-12 text-base" />
       </div>
 
       <header className="text-[clamp(1.85rem,4.2vw,2.6rem)] font-semibold leading-[1.12] tracking-[-0.025em]">
-        {isAdmin ? (
-          <h1>{p.client.name}<span className="block text-faint">{p.name}</span></h1>
-        ) : (
-          <h1>Hey {name ?? "there"}, <span aria-hidden>👋</span><span className="block text-faint">Here&rsquo;s your <span className="text-nova">project update.</span></span></h1>
-        )}
+        <h1>{p.client.name}<span className="block text-faint">{p.name}</span></h1>
       </header>
 
-      {isAdmin ? (
-        <Card className="flex items-center gap-4">
+      <Card className="flex items-center gap-4">
           <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-white"><Icon name="code" /></span>
           <div className="min-w-0 flex-1">
             <p className="text-sm text-muted">Your next step</p>
             <p className="mt-0.5 text-lg leading-snug">{myNext ? myNext.title : "Nothing open on your side"}</p>
+            {myNext?.reply && <p className="text-sm text-muted">{p.client.name}: &ldquo;{myNext.reply}&rdquo;</p>}
             <p className="text-sm text-faint">
               {myNext ? [myNext.due_on ? `Due ${shortDate(myNext.due_on)}` : "No due date", mine.length > 1 && `then ${mine.length - 1} more of yours`].filter(Boolean).join(", ")
                 : waiting.length ? `Waiting on ${p.client.name}.` : "Plan the next task on the Tasks page."}
@@ -108,13 +109,29 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
           {myNext && taskState(myNext, today) === "late" && <Pill tone="danger">Late</Pill>}
           <RoundLink href={`${base}/tasks`} icon="next" label="Open tasks" />
         </Card>
-      ) : p.next_step && (
-        <Card className="flex items-start gap-4">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-nova-soft text-nova"><Icon name="next" /></span>
-          <div className="min-w-0">
-            <p className="text-sm text-muted">Next step</p>
-            <p className="mt-0.5 text-lg leading-snug">{p.next_step}</p>
-          </div>
+
+      {(claims.length > 0 || unanswered) && (
+        <Card className="flex flex-col gap-1 p-2">
+          {claims.map((x) => (
+            <Link key={x.id} href={`${base}/payments`} className="btn flex items-center gap-3 rounded-2xl p-3 hover:bg-paper">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-ok-soft text-ok"><Icon name="wallet" className="size-[18px]" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">Says they paid {price(x.amount, p.currency)} for {x.label}</span>
+                <span className="block text-sm text-muted">{x.claim_ref ? `Ref ${x.claim_ref}. ` : ""}Check it came in, then mark it paid.</span>
+              </span>
+              <Icon name="next" className="size-5 text-faint" />
+            </Link>
+          ))}
+          {unanswered && (
+            <Link href={`${base}/messages`} className="btn flex items-center gap-3 rounded-2xl p-3 hover:bg-paper">
+              <Avatar name={unanswered.author} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{unanswered.author} is waiting for a reply</span>
+                <span className="block truncate text-sm text-muted">{unanswered.body}</span>
+              </span>
+              <Icon name="next" className="size-5 text-faint" />
+            </Link>
+          )}
         </Card>
       )}
 
@@ -158,7 +175,7 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
                 <span className="hidden size-9 shrink-0 place-items-center rounded-full border border-line sm:grid"><Icon name="wallet" className="size-[18px]" /></span>
                 <div className="min-w-0">
                   <p className="text-xs text-faint">Project value</p>
-                  <p className="truncate font-semibold tabular-nums">{value ? shillings(value) : "Not set"}</p>
+                  <p className="truncate font-semibold tabular-nums">{value ? price(value, p.currency) : "Not set"}</p>
                 </div>
               </div>
               <div className="mt-3 flex min-h-24 flex-1 items-end rounded-2xl bg-paper px-3 pt-3">
@@ -172,15 +189,15 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
                 <div className="min-w-0">
                   <p className="text-xs text-faint">Paid</p>
                   <p className="truncate font-semibold tabular-nums">{paidPct === null ? "–" : `${paidPct}% of total`}</p>
-                  {m.overdue > 0 && <p className="truncate text-xs font-medium text-danger">{shillings(m.overdue)} overdue</p>}
+                  {m.overdue > 0 && <p className="truncate text-xs font-medium text-danger">{price(m.overdue, p.currency)} overdue</p>}
                 </div>
               </div>
               <div className="relative mt-3 flex min-h-24 flex-1 items-end rounded-2xl bg-paper px-3 pt-3">
                 {paidSteps.length ? (
                   <>
-                    <Bars values={paidSteps.map((v) => Math.round((v / (value ?? v)) * 100))} label={`${shillings(m.paid)} paid so far`} className="h-full w-full" />
+                    <Bars values={paidSteps.map((v) => Math.round((v / (value ?? v)) * 100))} label={`${price(m.paid, p.currency)} paid so far`} className="h-full w-full" />
                     <span className="absolute right-2 top-2 rounded-xl bg-card px-2 py-1 text-right shadow-sm">
-                      <span className="block text-xs font-semibold tabular-nums text-nova">{shillings(m.paid)}</span>
+                      <span className="block text-xs font-semibold tabular-nums text-nova">{price(m.paid, p.currency)}</span>
                       <span className="block text-[10px] text-faint">paid so far</span>
                     </span>
                   </>
@@ -191,8 +208,7 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
         </div>
 
         <div className="flex flex-col gap-5">
-          {isAdmin ? (
-            <section className="flex flex-col gap-3">
+          <section className="flex flex-col gap-3">
               <SectionHead title={`Waiting on ${p.client.name}`} href={waiting.length > 3 ? "#waiting" : undefined} more={`View all ${waiting.length}`} />
               {waiting.length === 0 ? <Empty icon="user">Nothing is waiting on them right now.</Empty> : waiting.slice(0, 3).map(waitingRow)}
               {waiting.length > 0 && !who && (
@@ -204,32 +220,6 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
                 </p>
               )}
             </section>
-          ) : (
-          <section className="flex flex-col gap-3">
-            <SectionHead title="Coming up" href={`${base}/tasks`} />
-            {open.length === 0 ? (
-              <Empty icon="tasks">{tasks.length ? "Every task is done." : "Tasks show up here once the work is planned."}</Empty>
-            ) : open.map((t) => {
-              const state = taskState(t, today);
-              const theirs = t.waiting_on === "client";
-              return (
-                <div key={t.id} className="flex items-center gap-3 rounded-[22px] bg-card p-3 pl-4">
-                  <span className={`grid size-10 shrink-0 place-items-center rounded-full border ${theirs ? "border-nova/30 text-nova" : "border-line"}`}>
-                    <Icon name={theirs ? "user" : "code"} className="size-[18px]" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{t.title}</p>
-                    <p className="truncate text-sm text-faint">{t.due_on ? `Due ${shortDate(t.due_on)}` : "No due date"}</p>
-                  </div>
-                  {state === "late" ? <Pill tone="danger">Late</Pill>
-                    : theirs ? <Pill tone="nova">{isAdmin ? "Client's turn" : "Your turn"}</Pill>
-                    : <Pill>In progress</Pill>}
-                  <RoundLink href={`${base}/tasks`} icon="next" label={`Open tasks`} />
-                </div>
-              );
-            })}
-          </section>
-          )}
 
           {/* With 5 or fewer, this is the whole list, so links to #updates land here. */}
           <section id={moreLog ? undefined : "updates"} className="flex scroll-mt-6 flex-col gap-3">
@@ -243,7 +233,7 @@ export default async function Overview({ params }: PageProps<"/p/[id]">) {
         </div>
       </div>
 
-      {isAdmin && waiting.length > 0 && (
+      {waiting.length > 0 && (
         <section id="waiting" className="flex scroll-mt-6 flex-col gap-3">
           <SectionHead title={`Everything waiting on ${p.client.name}`}><span className="text-sm text-muted">{waiting.length} open</span></SectionHead>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-3">{waiting.map(waitingRow)}</div>

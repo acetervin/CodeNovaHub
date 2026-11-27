@@ -4,6 +4,7 @@ import { useFormStatus } from "react-dom";
 
 const looks = {
   primary: "rounded-full bg-ink px-5 py-3 text-white",
+  light: "rounded-full bg-white px-5 py-3 text-ink", // on a dark card
   quiet: "rounded-full bg-paper px-5 py-3 text-ink",
   danger: "rounded-full bg-danger px-5 py-3 text-white",
   link: "text-muted underline underline-offset-2",

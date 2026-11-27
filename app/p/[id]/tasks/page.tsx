@@ -7,6 +7,7 @@ import { Field, Input, Select } from "@/components/fields";
 import { Submit } from "@/components/Submit";
 import { Avatar, Bars, Card, Empty, Pill, Sheet, SheetButton, TopBar } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { TaskButtons, taskHint } from "@/components/ClientSteps";
 import * as act from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,7 @@ export default async function Tasks({ params, searchParams }: PageProps<"/p/[id]
                       <h2 className="font-medium leading-snug">{t.title}</h2>
                       <p className="text-sm text-faint">
                         {theirs ? (isAdmin ? `Waiting on ${p.client.name}` : "Waiting on you") : isAdmin ? "With CodeNova" : "CodeNova is on it"}
+                        {t.ask && `, ${t.ask === "review" ? (isAdmin ? "to review" : "for your review") : "files needed"}`}
                       </p>
                     </div>
                     <Pill tone={s.pill}>{s.label}</Pill>
@@ -92,11 +94,30 @@ export default async function Tasks({ params, searchParams }: PageProps<"/p/[id]
                     </span>
                     <Avatar name={theirs ? p.client.name : "CodeNova"} className="size-7 text-[11px]" />
                   </div>
+                  {t.reply && (
+                    <p className="mt-3 rounded-2xl bg-paper px-4 py-3 text-sm">
+                      <span className="text-muted">{isAdmin ? p.client.name : "You"}{t.replied_at && `, ${shortDate(t.replied_at)}`}: </span>{t.reply}
+                    </p>
+                  )}
+                  {!isAdmin && theirs && !t.done_on && (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="mb-3 text-sm text-muted">{taskHint(t)}</p>
+                      <TaskButtons projectId={id} task={t} page="tasks" />
+                    </div>
+                  )}
                   {isAdmin && (
                     <div className="mt-3 flex items-center justify-between gap-3 border-t border-line pt-3">
-                      <form action={act.toggleMilestone.bind(null, id, t.id, !t.done_on)}>
-                        <Submit look={t.done_on ? "quiet" : "primary"} pending="Saving…" className="!py-2">{t.done_on ? "Reopen" : "Mark done"}</Submit>
-                      </form>
+                      <div className="flex flex-wrap gap-2">
+                        <form action={act.toggleMilestone.bind(null, id, t.id, !t.done_on)}>
+                          <Submit look={t.done_on ? "quiet" : "primary"} pending="Saving…" className="!py-2">{t.done_on ? "Reopen" : "Mark done"}</Submit>
+                        </form>
+                        {/* After their changes or files: hand it back, e.g. for another look. */}
+                        {!t.done_on && !theirs && t.ask && (
+                          <form action={act.handBack.bind(null, id, t.id)}>
+                            <Submit look="quiet" pending="Sending…" className="!py-2">{t.ask === "review" ? "Send for review" : "Ask for files"}</Submit>
+                          </form>
+                        )}
+                      </div>
                       <details className="text-right">
                         <summary className="cursor-pointer list-none text-sm text-muted underline underline-offset-2">Remove</summary>
                         <form action={act.deleteMilestone.bind(null, id, t.id)} className="mt-2">
@@ -141,6 +162,9 @@ export default async function Tasks({ params, searchParams }: PageProps<"/p/[id]
                 <Select name="waiting_on" defaultValue="codenova"><option value="codenova">CodeNova</option><option value="client">The client</option></Select>
               </Field>
             </div>
+            <Field label="What you need from them" hint="Gives the client the right buttons when it's their turn.">
+              <Select name="ask" defaultValue=""><option value="">Just to do it (a Done button)</option><option value="review">A review (Looks good or Ask for changes)</option><option value="upload">Files (Send files)</option></Select>
+            </Field>
             <Submit pending="Adding…">Add task</Submit>
           </form>
         </Sheet>

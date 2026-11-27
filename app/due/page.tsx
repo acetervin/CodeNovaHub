@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { adminDb, rows, session } from "@/lib/supabase";
 import { nairobiToday } from "@/lib/form";
-import { shillings, shortDate } from "@/lib/stages";
+import { price, shortDate } from "@/lib/stages";
 import { daysBetween, daysLabel } from "@/lib/progress";
 import { Shell } from "@/components/Shell";
 import { Empty, Pill } from "@/components/ui";
@@ -18,15 +18,15 @@ export default async function Due() {
   const { login } = await session();
   const [tasksQ, paysQ] = await Promise.all([
     db.from("milestones").select("id, title, due_on, waiting_on, project_id, projects(name, status, clients(name))").is("done_on", null),
-    db.from("payments").select("id, label, amount_kes, due_on, project_id, projects(name, status, clients(name))").is("paid_on", null),
+    db.from("payments").select("id, label, amount, due_on, project_id, projects(name, status, currency, clients(name))").is("paid_on", null),
   ]);
   const tasks = rows(tasksQ), pays = rows(paysQ);
 
   const today = nairobiToday();
-  type P = { name: string; status: string; clients: { name: string } };
+  type P = { name: string; status: string; currency: string; clients: { name: string } };
   const items: Row[] = [
     ...tasks.map((t) => ({ ...t, kind: "task" as const, title: t.waiting_on === "client" ? `${t.title} (client's turn)` : t.title, href: `/p/${t.project_id}/tasks` })),
-    ...pays.map((x) => ({ ...x, kind: "payment" as const, title: `${x.label}, ${shillings(x.amount_kes)}`, href: `/p/${x.project_id}/payments` })),
+    ...pays.map((x) => ({ ...x, kind: "payment" as const, title: `${x.label}, ${price(x.amount, (x.projects as unknown as P).currency)}`, href: `/p/${x.project_id}/payments` })),
   ]
     .filter((r) => (r.projects as unknown as P).status !== "closed")
     .map((r) => {
@@ -35,7 +35,9 @@ export default async function Due() {
     })
     .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
-  const owed = pays.filter((x) => (x.projects as unknown as P).status !== "closed").reduce((sum, x) => sum + x.amount_kes, 0);
+  // Still owed, one total per currency: "KES 49,000 and USD 1,200".
+  const owedBy = Map.groupBy(pays.filter((x) => (x.projects as unknown as P).status !== "closed"), (x) => (x.projects as unknown as P).currency);
+  const owed = [...owedBy].map(([cur, xs]) => price(xs.reduce((sum, x) => sum + x.amount, 0), cur)).join(" and ") || price(0, "KES");
   const sections = [
     ["Late", "bg-danger", items.filter((r) => r.days !== null && r.days < 0)],
     ["Next 7 days", "bg-nova", items.filter((r) => r.days !== null && r.days >= 0 && r.days <= 7)],
@@ -44,13 +46,13 @@ export default async function Due() {
   ] as const;
 
   return (
-    <Shell items={[{ href: "/", label: "Projects", icon: "home", exact: true }, { href: "/due", label: "Schedule", icon: "calendar" }]} who={login}>
+    <Shell items={[{ href: "/", label: "Projects", icon: "home", exact: true }, { href: "/due", label: "Schedule", icon: "calendar" }, { href: "/pay", label: "Pay details", icon: "wallet" }]} who={login}>
       <h1 className="text-2xl font-semibold tracking-[-0.02em] lg:text-[2rem]">Schedule</h1>
       <Updates className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="flex flex-col gap-5 self-start rounded-card bg-card p-3 sm:p-5">
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1">
             <h2 className="text-xl font-semibold">Open tasks and payments</h2>
-            <p className="text-sm text-muted"><span className="font-medium text-ink">{shillings(owed)}</span> still to be paid</p>
+            <p className="text-sm text-muted"><span className="font-medium text-ink">{owed}</span> still to be paid</p>
           </div>
           {items.length === 0 && <Empty icon="calendar">Nothing open. Every task is done and every payment is in.</Empty>}
           {sections.map(([label, dot, list]) => list.length > 0 && (

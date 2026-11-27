@@ -19,12 +19,12 @@ export function required(f: FormData, key: string, label: string, max = 200): st
   return v;
 }
 
-/** Whole shillings. Accepts "49,000" or "49 000". */
-export function kes(f: FormData, key: string, label: string): number | null {
+/** A whole amount in the project's currency. Accepts "49,000" or "49 000". */
+export function whole(f: FormData, key: string, label: string): number | null {
   const v = raw(f, key).replace(/[,\s]/g, "");
   if (!v) return null;
   const n = Number(v);
-  if (!Number.isSafeInteger(n) || n < 0) throw new FormError(`${label} must be a whole number of shillings.`);
+  if (!Number.isSafeInteger(n) || n < 0) throw new FormError(`${label} must be a whole number.`);
   return n;
 }
 

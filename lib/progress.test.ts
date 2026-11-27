@@ -50,9 +50,9 @@ test("day labels", () => {
 
 test("money splits paid, still due and overdue", () => {
   const m = money([
-    { amount_kes: 20000, due_on: "2026-10-01", paid_on: "2026-10-01" },
-    { amount_kes: 15000, due_on: "2026-11-01", paid_on: null },
-    { amount_kes: 15000, due_on: "2026-12-01", paid_on: null },
+    { amount: 20000, due_on: "2026-10-01", paid_on: "2026-10-01" },
+    { amount: 15000, due_on: "2026-11-01", paid_on: null },
+    { amount: 15000, due_on: "2026-12-01", paid_on: null },
   ], today);
   assert.deepEqual(m, { paid: 20000, due: 30000, overdue: 15000, total: 50000 });
 });

@@ -25,7 +25,7 @@ export default async function Files({ params }: PageProps<"/p/[id]/files">) {
   const [{ db, isAdmin }, p] = await Promise.all([session(), getProject(id)]);
   const [docsQ, assetsQ, thumbsQ] = await Promise.all([
     db.from("documents").select("*").eq("project_id", id).order("signed_on", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }),
-    db.from("assets").select("id, path, name, size_bytes, note, created_at").eq("project_id", id).order("created_at", { ascending: false }),
+    db.from("assets").select("id, path, name, size_bytes, note, created_at, milestones(title)").eq("project_id", id).order("created_at", { ascending: false }),
     // Which uploads have a preview; the previews themselves load from /thumb, so this page stays light.
     db.from("assets").select("id").eq("project_id", id).not("thumb", "is", null),
   ]);
@@ -112,6 +112,7 @@ export default async function Files({ params }: PageProps<"/p/[id]/files">) {
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5 px-2 pb-1.5">
                   <p title={a.name} className="truncate font-medium">{a.name}</p>
                   <p className="text-sm text-faint">{size(a.size_bytes)}, {shortDate(a.created_at)}</p>
+                  {a.milestones && <p className="truncate text-sm text-muted">For {(a.milestones as unknown as { title: string }).title}</p>}
                   {a.note && <p className="line-clamp-2 text-sm text-muted" title={a.note}>{a.note}</p>}
                   {isAdmin && <div className="mt-auto pt-1">{remove(act.deleteAsset.bind(null, id, a.id))}</div>}
                 </div>
@@ -132,7 +133,7 @@ export default async function Files({ params }: PageProps<"/p/[id]/files">) {
           about={[docKindLabel[d.kind], d.ref !== d.title && d.ref, d.signed_on ? `signed ${shortDate(d.signed_on)}` : `added ${shortDate(d.created_at)}`].filter(Boolean).join(", ")} />
       ))}
 
-      <Sheet id="upload" title="Upload a file">
+      <Sheet id="upload" title="Upload files">
         <UploadForm projectId={id} inputClassName={fileInput} />
       </Sheet>
 

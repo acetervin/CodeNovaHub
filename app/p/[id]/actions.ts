@@ -3,13 +3,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminDb, session, supabase, supabaseAdmin } from "@/lib/supabase";
 import { redirectWithFlash } from "@/lib/flash";
-import { DOC_KIND_IDS, PLAN_IDS, STAGE_IDS } from "@/lib/stages";
-import { FormError, date, email, kes, nairobiToday, oneOf, phone, required, text, url, uuid } from "@/lib/form";
+import { CURRENCIES, DOC_KIND_IDS, PLAN_IDS, STAGE_IDS } from "@/lib/stages";
+import { FormError, date, email, whole, nairobiToday, oneOf, phone, required, text, url, uuid } from "@/lib/form";
 import { fileProblem, thumbOk } from "@/lib/uploads";
 
 type Db = Awaited<ReturnType<typeof adminDb>>;
 
-type Page = "tasks" | "files" | "payments" | "settings";
+type Page = "" | "tasks" | "files" | "payments" | "settings" | "messages";
 
 /** What went wrong when it wasn't something they typed. Clients get a step they can take; the Supabase hint is Kevin's. */
 async function failed() {
@@ -19,8 +19,11 @@ async function failed() {
 }
 
 /** Runs one change. Success re-renders in place; a problem comes back to the page the form is on (lib/flash.ts). */
+const PAGES: Page[] = ["", "tasks", "files", "payments", "settings", "messages"];
+
 async function run(projectId: unknown, page: Page, db: Db, fn: (db: Db, id: string) => Promise<unknown>) {
   const id = uuid(projectId);
+  if (!PAGES.includes(page)) page = ""; // a bound argument, so it can be anything by the time it gets here
   let problem: string | null = null;
   try {
     await fn(db, id);
@@ -32,14 +35,15 @@ async function run(projectId: unknown, page: Page, db: Db, fn: (db: Db, id: stri
     }
   }
   revalidatePath(`/p/${id}`, "layout");
-  if (problem) await redirectWithFlash(`/p/${id}/${page}`, problem);
+  if (problem) await redirectWithFlash(`/p/${id}${page && `/${page}`}`, problem);
 }
 
 /** A change only Kevin may make. */
 const change = async (projectId: unknown, page: Page, fn: (db: Db, id: string) => Promise<unknown>) =>
   run(projectId, page, await adminDb(), fn);
 
-const ok = <T,>({ error, data }: { error: { message: string } | null; data?: T }) => {
+const ok = <T,>({ error, data }: { error: { message: string; code?: string } | null; data?: T }) => {
+  if (error?.code === "P0001") throw new FormError(error.message); // our own database functions, written for people
   if (error) throw new Error(error.message);
   return data as T;
 };
@@ -58,7 +62,8 @@ export async function saveDetails(projectId: string, form: FormData) {
     ok(await db.from("projects").update({
       name: required(form, "name", "Project name"),
       plan: oneOf(form, "plan", "Payment plan", PLAN_IDS),
-      value_kes: kes(form, "value_kes", "Project value"),
+      value: whole(form, "value", "Project value"),
+      currency: oneOf(form, "currency", "Currency", CURRENCIES) ?? "KES",
       review_days: review ? (Number(review) === 5 || Number(review) === 10 ? Number(review) : null) : null,
       started_on: date(form, "started_on", "Start date"),
       live_url: url(form, "live_url", "Live link"),
@@ -86,6 +91,7 @@ export async function addMilestone(projectId: string, form: FormData) {
       title: required(form, "title", "Milestone", 200),
       due_on: date(form, "due_on", "Due date"),
       waiting_on: oneOf(form, "waiting_on", "Waiting on", ["codenova", "client"] as const) ?? "codenova",
+      ask: oneOf(form, "ask", "What you need from them", ["review", "upload"] as const),
     }));
   });
 }
@@ -104,12 +110,12 @@ export async function deleteMilestone(projectId: string, milestoneId: string) {
 
 export async function addPayment(projectId: string, form: FormData) {
   await change(projectId, "payments", async (db, id) => {
-    const amount = kes(form, "amount_kes", "Amount");
+    const amount = whole(form, "amount", "Amount");
     if (!amount) throw new FormError("Amount is required.");
     ok(await db.from("payments").insert({
       project_id: id,
       label: required(form, "label", "What it's for", 120),
-      amount_kes: amount,
+      amount: amount,
       due_on: date(form, "due_on", "Due date"),
     }));
   });
@@ -126,7 +132,45 @@ export async function markPaid(projectId: string, paymentId: string, form: FormD
 
 export async function markUnpaid(projectId: string, paymentId: string) {
   await change(projectId, "payments", async (db, id) => {
-    ok(await db.from("payments").update({ paid_on: null, method: null }).eq("id", uuid(paymentId)).eq("project_id", id));
+    ok(await db.from("payments").update({ paid_on: null, method: null, claimed_at: null, claim_ref: null }).eq("id", uuid(paymentId)).eq("project_id", id));
+  });
+}
+
+/** Kevin couldn't find the money the client says they sent: the payment is due again. */
+export async function notReceived(projectId: string, paymentId: string) {
+  await change(projectId, "payments", async (db, id) => {
+    ok(await db.from("payments").update({ claimed_at: null, claim_ref: null }).eq("id", uuid(paymentId)).eq("project_id", id));
+  });
+}
+
+/** Kevin hands a task back to the client, e.g. a design to review again after their changes. */
+export async function handBack(projectId: string, milestoneId: string) {
+  await change(projectId, "tasks", async (db, id) => {
+    ok(await db.from("milestones").update({ waiting_on: "client" }).eq("id", uuid(milestoneId)).eq("project_id", id));
+  });
+}
+
+// The client's own steps. They run as the signed-in person; the database functions check it's their project.
+
+/** "Looks good", "Ask for changes" (needs a note) or "Done" on a task waiting on the client. */
+export async function answerTask(projectId: string, milestoneId: string, ok_: boolean, page: Page, form: FormData) {
+  await run(projectId, page, await supabase(), async (db) => {
+    const note = text(form, "note", "Note", 2000);
+    if (!ok_ && !note) throw new FormError("Say what you'd like changed.");
+    ok(await db.rpc("answer_task", { task: uuid(milestoneId), ok: ok_ === true, note }));
+  });
+}
+
+/** "I've paid", with the M-Pesa code or transaction reference. */
+export async function sayPaid(projectId: string, paymentId: string, page: Page, form: FormData) {
+  await run(projectId, page, await supabase(), async (db) => {
+    ok(await db.rpc("say_paid", { payment: uuid(paymentId), ref: text(form, "ref", "Reference", 120) }));
+  });
+}
+
+export async function sendMessage(projectId: string, form: FormData) {
+  await run(projectId, "messages", await supabase(), async (db, id) => {
+    ok(await db.from("messages").insert({ project_id: id, body: required(form, "body", "Message", 2000) }));
   });
 }
 
@@ -186,6 +230,15 @@ export async function addContact(projectId: string, clientId: string, form: Form
     const { error } = await db.from("contacts").insert({ client_id: uuid(clientId), name: required(form, "name", "Name", 120), email: e, phone: p });
     if (error?.code === "23505") throw new FormError("Someone already logs in with that email or phone.");
     ok({ error });
+    if (!e) return;
+    // Their login link goes out straight away (the Magic Link email), so they don't have to find the login page first.
+    const { error: mail } = await supabaseAdmin().auth.signInWithOtp({
+      email: e, options: { shouldCreateUser: true, emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm` },
+    });
+    if (mail) {
+      console.error("access email failed", mail.message);
+      throw new FormError(`${e} has access, but the email didn't send (${mail.message}). They can ask for a link on the login page.`);
+    }
   });
 }
 
@@ -222,7 +275,7 @@ export async function startUpload(projectId: string, file: { name: string; size:
 /** Step 2: once the file is in storage, records it, taking the size from storage rather than the browser.
  *  shortcut: a file that's sent but never recorded stays in storage unseen; sweep assets/ objects without a row
  *  if that ever adds up. */
-export async function finishUpload(projectId: string, input: { path: string; name: string; note: string; thumb: string | null }): Promise<{ error?: string }> {
+export async function finishUpload(projectId: string, input: { path: string; name: string; note: string; thumb: string | null; task?: string | null }): Promise<{ error?: string }> {
   try {
     const id = uuid(projectId);
     const db = await supabase();
@@ -233,7 +286,10 @@ export async function finishUpload(projectId: string, input: { path: string; nam
     const problem = fileProblem({ name, size: stored.size ?? 0 }, "general");
     if (problem) throw new FormError(problem);
     const note = String(input?.note ?? "").trim().slice(0, 500) || null;
-    ok(await db.from("assets").insert({ project_id: id, path, name, size_bytes: stored.size, note, thumb: thumbOk(input?.thumb) ? input.thumb : null }));
+    ok(await db.from("assets").insert({
+      project_id: id, path, name, size_bytes: stored.size, note, thumb: thumbOk(input?.thumb) ? input.thumb : null,
+      milestone_id: input?.task ? uuid(input.task) : null, // the database checks the task is in this project
+    }));
     revalidatePath(`/p/${id}`, "layout");
     return {};
   } catch (e) {

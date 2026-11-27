@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FormError, date, email, kes, normalizePhone, url } from "./form.ts";
+import { FormError, date, email, whole, normalizePhone, url } from "./form.ts";
 
 const fd = (o: Record<string, string>) => {
   const f = new FormData();
@@ -20,12 +20,12 @@ test("phone numbers normalise to 254…", () => {
   assert.equal(normalizePhone(""), null);
 });
 
-test("shillings accept separators, reject decimals and negatives", () => {
-  assert.equal(kes(fd({ a: "49,000" }), "a", "Amount"), 49000);
-  assert.equal(kes(fd({ a: "49 000" }), "a", "Amount"), 49000);
-  assert.equal(kes(fd({ a: "" }), "a", "Amount"), null);
-  assert.throws(() => kes(fd({ a: "10.5" }), "a", "Amount"), FormError);
-  assert.throws(() => kes(fd({ a: "-1" }), "a", "Amount"), FormError);
+test("whole amounts accept separators, reject decimals and negatives", () => {
+  assert.equal(whole(fd({ a: "49,000" }), "a", "Amount"), 49000);
+  assert.equal(whole(fd({ a: "49 000" }), "a", "Amount"), 49000);
+  assert.equal(whole(fd({ a: "" }), "a", "Amount"), null);
+  assert.throws(() => whole(fd({ a: "10.5" }), "a", "Amount"), FormError);
+  assert.throws(() => whole(fd({ a: "-1" }), "a", "Amount"), FormError);
 });
 
 test("dates, links and emails", () => {

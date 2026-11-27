@@ -1,5 +1,5 @@
 import { adminDb, getProject, rows } from "@/lib/supabase";
-import { PLANS, STAGES } from "@/lib/stages";
+import { CURRENCIES, PLANS, STAGES } from "@/lib/stages";
 import { Field, Input, Select, Textarea } from "@/components/fields";
 import { Submit } from "@/components/Submit";
 import { Avatar, Card, TopBar } from "@/components/ui";
@@ -53,7 +53,10 @@ export default async function Settings({ params }: PageProps<"/p/[id]/settings">
               <Field label="Payment plan">
                 <Select name="plan" defaultValue={p.plan ?? ""}><option value="">Not set</option>{PLANS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>
               </Field>
-              <Field label="Value (KES)"><Input name="value_kes" inputMode="numeric" defaultValue={p.value_kes?.toLocaleString("en-KE") ?? ""} /></Field>
+              <Field label="Currency" hint="International clients pay in USD or EUR.">
+                <Select name="currency" defaultValue={p.currency}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select>
+              </Field>
+              <Field label={`Value (${p.currency})`}><Input name="value" inputMode="numeric" defaultValue={p.value?.toLocaleString("en-KE") ?? ""} /></Field>
               <Field label="Review window">
                 <Select name="review_days" defaultValue={p.review_days ?? ""}><option value="">Not set</option><option value="5">5 working days</option><option value="10">10 working days</option></Select>
               </Field>
@@ -100,7 +103,7 @@ export default async function Settings({ params }: PageProps<"/p/[id]/settings">
             </ul>
             <form action={act.addContact.bind(null, id, p.client.id)} className="mt-4 flex flex-col gap-3">
               <Field label="Name"><Input name="name" required maxLength={120} autoComplete="off" /></Field>
-              <Field label="Email"><Input name="email" type="email" autoCapitalize="none" autoComplete="off" /></Field>
+              <Field label="Email" hint="They get their login link by email as soon as you give access."><Input name="email" type="email" autoCapitalize="none" autoComplete="off" /></Field>
               <Field label="Phone" hint="For WhatsApp login, once it's ready."><Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" /></Field>
               <div><Submit pending="Adding…">Give access</Submit></div>
             </form>

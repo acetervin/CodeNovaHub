@@ -1,7 +1,7 @@
 // Numbers the dashboard and the client portal show. Dates are YYYY-MM-DD strings in Nairobi time.
 
 type Task = { title?: string; due_on: string | null; done_on: string | null };
-type Payment = { amount_kes: number; due_on: string | null; paid_on: string | null };
+type Payment = { amount: number; due_on: string | null; paid_on: string | null };
 
 const DAY = 86_400_000;
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
@@ -44,8 +44,8 @@ export function daysLabel(days: number): string {
 }
 
 export function money(payments: Payment[], today: string) {
-  const paid = payments.filter((p) => p.paid_on).reduce((s, p) => s + p.amount_kes, 0);
-  const due = payments.filter((p) => !p.paid_on).reduce((s, p) => s + p.amount_kes, 0);
-  const overdue = payments.filter((p) => !p.paid_on && p.due_on && p.due_on < today).reduce((s, p) => s + p.amount_kes, 0);
+  const paid = payments.filter((p) => p.paid_on).reduce((s, p) => s + p.amount, 0);
+  const due = payments.filter((p) => !p.paid_on).reduce((s, p) => s + p.amount, 0);
+  const overdue = payments.filter((p) => !p.paid_on && p.due_on && p.due_on < today).reduce((s, p) => s + p.amount, 0);
   return { paid, due, overdue, total: paid + due };
 }

@@ -32,7 +32,11 @@ export const DOC_KINDS = [
 export const DOC_KIND_IDS = DOC_KINDS.map(([id]) => id);
 export const docKindLabel: Record<string, string> = Object.fromEntries(DOC_KINDS);
 
-export const shillings = (n: number) => `KES ${n.toLocaleString("en-KE")}`;
+// Mirrors the currency check on projects and pay_methods.
+export const CURRENCIES = ["KES", "USD", "EUR"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+/** "KES 20,000", "USD 1,200": amounts are whole units of the project's currency. */
+export const price = (n: number, currency: string) => `${currency} ${n.toLocaleString("en-KE")}`;
 // A plain date (2026-11-11) is a calendar day; a timestamp is shown as the day it was in Nairobi.
 export const shortDate = (d: string) =>
   new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: d.length > 10 ? "Africa/Nairobi" : "UTC" });

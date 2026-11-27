@@ -36,7 +36,7 @@ export const thumbOk = (v: unknown): v is string =>
   typeof v === "string" && v.length <= THUMB_MAX && /^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(v);
 export const GENERAL_LIMITS = `Up to ${MAX_MB} MB per file. Images, PDF, Word, Excel, PowerPoint, text, ZIP, design files (AI, PSD, EPS, Figma, Sketch), MP4 or MOV video, and fonts.`;
 export const PDF_LIMITS = `PDF only, up to ${MAX_MB} MB.`;
-export const TOO_BIG_TIP = "For anything bigger, send a WeTransfer or Google Drive link to CodeNova on WhatsApp.";
+export const TOO_BIG_TIP = "For anything bigger, send CodeNova a WeTransfer or Google Drive link in Messages.";
 
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 

@@ -51,36 +51,41 @@ async function makeThumb(file: File): Promise<string | null> {
   }
 }
 
-/** File picker that checks size and type as soon as a file is chosen, and blocks sending one that won't fit.
- *  General files also get a preview, which is sent along as `thumb`. */
-export function FileInput({ kind, className }: { kind: "general" | "pdf"; className?: string }) {
+/** File picker that checks size and type as soon as files are chosen, and blocks sending one that won't fit.
+ *  General files also get previews, sent along as one `thumb` per file, in the same order. */
+export function FileInput({ kind, className, multiple }: { kind: "general" | "pdf"; className?: string; multiple?: boolean }) {
   const [problem, setProblem] = useState<string | null>(null);
-  const [picked, setPicked] = useState<{ name: string; thumb: string | null } | null>(null);
-  const latest = useRef<File | null>(null); // a slow preview for an earlier pick must not land on a later one
+  const [picked, setPicked] = useState<{ name: string; thumb: string | null }[]>([]);
+  const latest = useRef<File | null>(null); // slow previews for an earlier pick must not land on a later one
   return (
     <>
       <Input
-        name="file" type="file" required className={className}
+        name="file" type="file" required multiple={multiple} className={className}
         accept={kind === "pdf" ? "application/pdf,.pdf" : GENERAL_TYPES.map((t) => `.${t}`).join(",")}
         aria-invalid={problem ? true : undefined}
         onChange={async (e) => {
-          const file = e.currentTarget.files?.[0] ?? null;
-          const p = file ? fileProblem(file, kind) : null;
+          const files = [...(e.currentTarget.files ?? [])];
+          const p = files.map((f) => fileProblem(f, kind)).find(Boolean) ?? null;
           e.currentTarget.setCustomValidity(p ?? ""); // the browser then refuses to send the form
           setProblem(p);
-          latest.current = file;
-          setPicked(file && !p && kind === "general" ? { name: file.name, thumb: null } : null);
-          if (!file || p || kind !== "general") return;
-          const thumb = await makeThumb(file);
-          if (latest.current === file) setPicked({ name: file.name, thumb });
+          latest.current = files[0] ?? null;
+          const show = !p && kind === "general";
+          setPicked(show ? files.map((f) => ({ name: f.name, thumb: null })) : []);
+          if (!show) return;
+          const thumbs = await Promise.all(files.map(makeThumb));
+          if (latest.current === files[0]) setPicked(files.map((f, i) => ({ name: f.name, thumb: thumbs[i] })));
         }}
       />
       {problem && <span role="alert" className="px-1 text-sm text-danger">{problem}</span>}
-      {picked && (
-        <>
-          <input type="hidden" name="thumb" value={picked.thumb ?? ""} />
-          <FileTile name={picked.name} src={picked.thumb} className="w-40" />
-        </>
+      {picked.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {picked.map((f, i) => (
+            <div key={`${i}-${f.name}`} className="contents">
+              <input type="hidden" name="thumb" value={f.thumb ?? ""} />
+              <FileTile name={f.name} src={f.thumb} className={picked.length > 1 ? "w-24" : "w-40"} />
+            </div>
+          ))}
+        </div>
       )}
     </>
   );
