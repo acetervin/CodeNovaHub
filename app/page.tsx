@@ -31,7 +31,8 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const { db, isAdmin, name, login } = await session();
 
   const [projectsQ, contactsQ] = await Promise.all([
-    db.from("projects").select("id, name, status, started_on, created_at, clients(id, name), milestones(due_on, done_on)").order("name"),
+    db.from("projects").select("id, name, status, started_on, created_at, clients(id, name), milestones(due_on, done_on, waiting_on, replied_at), payments(paid_on, claimed_at), messages(from_client)")
+      .order("name").order("id", { referencedTable: "messages", ascending: false }).limit(1, { referencedTable: "messages" }),
     db.from("contacts").select("client_id, name").order("name"),
   ]);
   const projects = rows(projectsQ), contacts = rows(contactsQ);
@@ -41,7 +42,10 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const cards: (CardProject & { clientId: string })[] = projects
     .map((p) => {
       const c = p.clients as unknown as { id: string; name: string };
-      return { ...p, client: c.name, clientId: c.id, tasks: p.milestones, people: (people.get(c.id) ?? []).map((x) => x.name as string) };
+      // The client did something only Kevin can answer: changes or files on a task, a payment to confirm, a message.
+      const needsYou = p.milestones.some((t) => !t.done_on && t.waiting_on === "codenova" && t.replied_at)
+        || p.payments.some((x) => !x.paid_on && x.claimed_at) || !!p.messages[0]?.from_client;
+      return { ...p, client: c.name, clientId: c.id, tasks: p.milestones, needsYou, people: (people.get(c.id) ?? []).map((x) => x.name as string) };
     })
     .sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name));
   if (!isAdmin && cards.length === 1) redirect(`/p/${cards[0].id}`);
@@ -49,20 +53,20 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   const today = nairobiToday();
   const items: NavItem[] = [
     { href: "/", label: "Projects", icon: "home", exact: true },
-    ...(isAdmin ? [{ href: "/due", label: "Schedule", icon: "calendar" } as const] : []),
+    ...(isAdmin ? [{ href: "/due", label: "Schedule", icon: "calendar" } as const, { href: "/pay", label: "Pay details", icon: "wallet" } as const] : []),
   ];
   if (!isAdmin) {
     return (
       <Shell items={items} who={login}>
         <h1 className="text-[clamp(1.85rem,4.2vw,2.6rem)] font-semibold leading-[1.12] tracking-[-0.025em]">
-          Hey {name ?? "there"}, <span aria-hidden>👋</span>
+          Hi {name?.split(" ")[0] ?? "there"}
           <span className="block text-faint">{cards.length ? "Pick a project to follow." : "Nothing here yet."}</span>
         </h1>
         {cards.length === 0 ? (
           <p className="mt-6 max-w-md text-muted">No projects are linked to {login} yet. If that&rsquo;s wrong, message CodeNova on WhatsApp and we&rsquo;ll fix it.</p>
         ) : (
           <Updates className="mt-8 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="grid grid-cols-2 gap-2.5 self-start sm:grid-cols-3 sm:gap-3 2xl:grid-cols-4 min-[1800px]:grid-cols-5">{cards.map((p) => <ProjectCard key={p.id} p={p} today={today} showClient={false} />)}</div>
+            <div className="grid grid-cols-2 gap-2.5 self-start sm:grid-cols-3 sm:gap-3 2xl:grid-cols-4 min-[1800px]:grid-cols-5">{cards.map((p) => <ProjectCard key={p.id} p={{ ...p, needsYou: false }} today={today} showClient={false} />)}</div>
           </Updates>
         )}
       </Shell>

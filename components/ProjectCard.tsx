@@ -18,6 +18,7 @@ const stageLook: Record<string, { bg: string; bar: string; text: string }> = {
 export type CardProject = {
   id: string; name: string; status: string; started_on: string | null; created_at: string;
   client: string; tasks: { due_on: string | null; done_on: string | null }[]; people: string[];
+  needsYou?: boolean; // Kevin's dashboard: the client is waiting on him
 };
 
 export function ProjectCard({ p, today, showClient = true }: { p: CardProject; today: string; showClient?: boolean }) {
@@ -28,7 +29,8 @@ export function ProjectCard({ p, today, showClient = true }: { p: CardProject; t
     <Link href={`/p/${p.id}`} className={`btn flex flex-col rounded-[20px] p-3 sm:rounded-[24px] sm:p-4 ${look.bg}`}>
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-xs">
         <span className="text-muted">{shortDate(p.started_on ?? p.created_at)}</span>
-        <span className={`font-medium ${look.text}`}>{stageLabel[p.status]}</span>
+        {p.needsYou ? <span className="rounded-full bg-ink px-2 py-0.5 font-medium text-white">Needs you</span>
+          : <span className={`font-medium ${look.text}`}>{stageLabel[p.status]}</span>}
       </div>
       <div className="my-3 text-center">
         <h3 className="text-[15px] font-semibold leading-snug sm:text-lg">{p.name}</h3>

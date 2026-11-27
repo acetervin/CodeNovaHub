@@ -4,7 +4,8 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon, Mark, type IconName } from "./icons";
 
-export type NavItem = { href: string; label: string; icon: IconName; exact?: boolean };
+/** `dot`: something there needs you. `tab: false`: kept off the phone tab bar (it's in the More menu instead). */
+export type NavItem = { href: string; label: string; icon: IconName; exact?: boolean; dot?: boolean; tab?: false };
 export type NavGroup = { title: string; items: NavItem[] };
 
 /** Labelled sidebar on desktop, floating frosted tab bar on phones. `menu` fills the "more" popover.
@@ -17,9 +18,11 @@ export function Nav({ items, group, menu }: { items: NavItem[]; group?: NavGroup
     <Link key={i.href} href={i.href} aria-current={active(i) ? "page" : undefined}
       className={`${side} ${active(i) ? "bg-ink text-white" : "text-ink/75 hover:bg-card hover:text-ink"}`}>
       <Icon name={i.icon} />{i.label}
+      {i.dot && <><span aria-hidden className="ml-auto size-2 rounded-full bg-nova" /><span className="sr-only">, needs a reply</span></>}
     </Link>
   );
-  const tab = "btn flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[22px] px-1 pb-1.5 pt-2 text-[11px] font-medium";
+  // No side padding: six labelled tabs (with Messages) only fit a 390px phone edge to edge.
+  const tab = "btn flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[22px] px-0 pb-1.5 pt-2 text-[11px] font-medium";
 
   return (
     <>
@@ -40,11 +43,12 @@ export function Nav({ items, group, menu }: { items: NavItem[]; group?: NavGroup
         </button>
       </nav>
 
-      <nav aria-label="Main" className="tabbar fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] z-30 mx-auto flex max-w-md gap-1 rounded-[28px] p-1.5 lg:hidden">
-        {(group?.items ?? items).map((i) => (
+      <nav aria-label="Main" className="tabbar fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom,0px))] z-30 mx-auto flex max-w-md gap-0.5 rounded-[28px] p-1.5 lg:hidden">
+        {(group?.items ?? items).filter((i) => i.tab !== false).map((i) => (
           <Link key={i.href} href={i.href} aria-current={active(i) ? "page" : undefined}
-            className={`${tab} ${active(i) ? "bg-ink text-white" : "text-ink/70"}`}>
+            className={`${tab} relative ${active(i) ? "bg-ink text-white" : "text-ink/70"}`}>
             <Icon name={i.icon} className="size-[22px]" /><span className="max-w-full truncate">{i.label}</span>
+            {i.dot && <><span aria-hidden className="absolute right-[calc(50%-18px)] top-1.5 size-2 rounded-full bg-nova ring-2 ring-white" /><span className="sr-only">, needs a reply</span></>}
           </Link>
         ))}
         <button popoverTarget="more" className={`${tab} text-ink/70`}>
