@@ -9,7 +9,7 @@ const hub = fileURLToPath(new URL("..", import.meta.url));
 const db = new PGlite();
 
 await db.exec(`
-  create role anon nologin; create role authenticated nologin;
+  create role anon nologin; create role authenticated nologin; create role service_role nologin;
   grant usage on schema public to anon, authenticated;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
@@ -192,5 +192,26 @@ for (const fn of ["private.is_admin()", "private.my_client_ids()", `private.can_
   await assert.rejects(() => db.query(`select ${fn}`), `anon could call ${fn}`);
   await db.exec("reset role;");
 }
+
+// Login codes: 5 guesses per code the hub sent, within the hour; only the server can count.
+const guess = async (e) => (await db.query(`select public.login_code_guess('${e}') as ok`)).rows[0].ok;
+assert.equal(await guess("owner@tetezi.test"), false, "no code sent through the hub, so no guesses");
+await db.query("select public.login_code_sent('Owner@Tetezi.test ')");
+for (let i = 1; i <= 5; i++) assert.equal(await guess("owner@tetezi.test"), true, `guess ${i} allowed`);
+assert.equal(await guess("OWNER@tetezi.test"), false, "a 6th guess is refused");
+await db.query("select public.login_code_sent('owner@tetezi.test')");
+assert.equal(await guess("owner@tetezi.test"), true, "a new code starts a fresh count");
+await db.exec("update private.login_codes set sent_at = now() - interval '61 minutes'");
+assert.equal(await guess("owner@tetezi.test"), false, "an hour-old code gets no more guesses");
+await rejects(T, "select public.login_code_sent('owner@tetezi.test')");
+await rejects(T, "select public.login_code_guess('owner@tetezi.test')");
+for (const fn of ["public.login_code_sent('x@y.z')", "public.login_code_guess('x@y.z')"]) {
+  await db.exec("set role anon;");
+  await assert.rejects(() => db.query(`select ${fn}`), `anon could call ${fn}`);
+  await db.exec("reset role;");
+}
+await db.exec("set role authenticated;");
+await assert.rejects(() => db.query("select * from private.login_codes"), "a signed-in user could read login codes");
+await db.exec("reset role;");
 
 console.log("all RLS checks passed");

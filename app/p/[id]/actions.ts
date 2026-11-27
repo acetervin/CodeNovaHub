@@ -231,13 +231,14 @@ export async function addContact(projectId: string, clientId: string, form: Form
     if (error?.code === "23505") throw new FormError("Someone already logs in with that email or phone.");
     ok({ error });
     if (!e) return;
-    // Their login link goes out straight away (the Magic Link email), so they don't have to find the login page first.
-    const { error: mail } = await supabaseAdmin().auth.signInWithOtp({
-      email: e, options: { shouldCreateUser: true, emailRedirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/confirm` },
-    });
-    if (mail) {
-      console.error("access email failed", mail.message);
-      throw new FormError(`${e} has access, but the email didn't send (${mail.message}). They can ask for a link on the login page.`);
+    // Their first login code goes out straight away (Supabase's Confirm signup email, our welcome template), with a
+    // button to the hub, so they don't have to find it first.
+    const admin = supabaseAdmin();
+    const { error: mail } = await admin.auth.signInWithOtp({ email: e, options: { shouldCreateUser: true } });
+    const { error: count } = mail ? { error: null } : await admin.rpc("login_code_sent", { e });
+    if (mail || count) {
+      console.error("access email failed", (mail ?? count)!.message);
+      throw new FormError(`${e} has access, but the email didn't send (${(mail ?? count)!.message}). They can ask for a code on the login page.`);
     }
   });
 }

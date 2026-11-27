@@ -103,7 +103,7 @@ export default async function Settings({ params }: PageProps<"/p/[id]/settings">
             </ul>
             <form action={act.addContact.bind(null, id, p.client.id)} className="mt-4 flex flex-col gap-3">
               <Field label="Name"><Input name="name" required maxLength={120} autoComplete="off" /></Field>
-              <Field label="Email" hint="They get their login link by email as soon as you give access."><Input name="email" type="email" autoCapitalize="none" autoComplete="off" /></Field>
+              <Field label="Email" hint="They get a login code by email as soon as you give access."><Input name="email" type="email" autoCapitalize="none" autoComplete="off" /></Field>
               <Field label="Phone" hint="For WhatsApp login, once it's ready."><Input name="phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" /></Field>
               <div><Submit pending="Adding…">Give access</Submit></div>
             </form>

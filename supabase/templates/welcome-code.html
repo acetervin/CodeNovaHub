@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<title>Welcome to the CodeNova project hub</title>
+</head>
+<!-- Supabase email template (paste into Authentication > Emails). the Token variable is the code; no images, so nothing is
+     blocked; inline styles and tables because many email apps ignore anything else. -->
+<body style="margin:0;padding:0;background:#f4f4f4;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#f4f4f4;">You can now follow your project online. {{ .Token }} is your code to log in.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f4f4;">
+<tr><td align="center" style="padding:32px 16px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;">
+  <tr><td style="padding:0 8px 20px;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td width="36" height="36" align="center" valign="middle" style="width:36px;height:36px;border-radius:18px;background:#f26b1f;color:#ffffff;font-family:'Outfit','Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;font-size:22px;font-weight:600;line-height:36px;">+</td>
+      <td style="padding-left:10px;font-family:'Outfit','Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.2;font-weight:600;color:#151515;">CodeNova<br><span style="font-size:13px;font-weight:400;color:#6a6a6a;">Project hub</span></td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="background:#ffffff;border-radius:28px;padding:32px 28px;font-family:'Outfit','Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;">
+    <h1 style="margin:0;font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-0.02em;color:#151515;">Welcome to your project hub</h1>
+    <p style="margin:10px 0 0;font-size:16px;line-height:1.5;color:#6a6a6a;">CodeNova has given you access to follow your project online: where it's at, what's next, your files, payments and messages, all in one place. Here's your code to log in:</p>
+    <div style="margin:24px 0 0;padding:22px 12px 22px 22px;background:#f4f4f4;border-radius:20px;text-align:center;font-size:38px;line-height:1;font-weight:700;letter-spacing:10px;color:#151515;">{{ .Token }}</div>
+    <p style="margin:14px 0 0;font-size:14px;line-height:1.5;color:#6a6a6a;">Open the hub, enter {{ .Email }} and tap &ldquo;I already have a code&rdquo;. The code works once and expires within the hour; you can always ask for a new one there.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;"><tr>
+      <td style="border-radius:999px;background:#151515;"><a href="{{ .SiteURL }}/login" style="display:inline-block;padding:14px 26px;font-family:'Outfit','Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:999px;">Open the hub</a></td>
+    </tr></table>
+  </td></tr>
+  <tr><td style="padding:20px 12px 0;font-family:'Outfit','Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#999999;">This code was asked for to log in to the CodeNova project hub as {{ .Email }}. If that wasn't you, ignore this email: nobody can log in without the code. Never share it with anyone.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

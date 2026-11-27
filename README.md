@@ -14,13 +14,16 @@ phone is listed under in `contacts`.
    `supabase/seed.sql`, into the SQL editor. Or use `npx supabase link` then `npx supabase db push --remote`.
 3. **Auth > Emails > SMTP:** add a real sender (Amazon SES, as on Minada). Supabase's built-in sender only mails
    the project's own team and only a few emails an hour.
-4. **Auth > Emails > Magic Link** template: point the link at
-   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`
-   so it works when the client opens it on a different device.
-5. **Auth > URL Configuration:** Site URL `https://hub.codenovaone.com` (or `http://localhost:3000` while testing).
+4. **Auth > Emails > Templates:** login is by 6-digit code, so both emails carry `{{ .Token }}` instead of a link.
+   Paste `supabase/templates/login-code.html` into **Magic Link** (subject "Your CodeNova login code") and
+   `supabase/templates/welcome-code.html` into **Confirm signup** (subject "Welcome to the CodeNova project hub"):
+   Supabase sends the second one the first time a new client logs in, including straight after "Give access".
+5. **Auth > URL Configuration:** Site URL `https://hub.codenovaone.com` (the emails' "Open the hub" button uses it).
 
-Add a client's people in `contacts` before they can log in. Unknown emails get the same "link is on its way" reply
-but no email, so nobody can find out who your clients are.
+Add a client's people in `contacts` before they can log in. Unknown emails get the same "we've emailed a code"
+reply but no email, so nobody can find out who your clients are. Each code allows 5 guesses within the hour
+(`login_codes` migration), because Supabase's own limits count per IP address and every guess reaches it from the
+hub's Worker. `npm run client-link -- <email>` still prints a one-time link to see the hub as a client.
 
 ## Run
 
@@ -45,6 +48,7 @@ Not connected to Workers Builds yet. If it is later: build command
 
 | Route | Kevin | Client |
 |---|---|---|
+| `/login`, `/login/code` | Email screen, then a screen with only the 6-digit code. "I already have a code" skips sending (for the welcome email) | Same |
 | `/` | Studio dashboard: every project as a stage-coloured card, search, stage filters, latest updates | Sent straight to their project (or picks one, if they have several) |
 | `/due` | Schedule: every open task and unpaid payment across projects, late first | – |
 | `/pay` | Pay details: how clients pay in KES, USD and EUR (lines with copy buttons, an optional payment link) | – |
